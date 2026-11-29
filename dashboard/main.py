@@ -7,6 +7,8 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from dashboard.auth import authorized, load_token
+
 KUBECTL = [
     "kubectl", "--context", "kind-kubeops", "--namespace", "kubeops-demo",
     "--as=system:serviceaccount:kubeops-demo:kubeops-viewer", "--request-timeout=5s",
@@ -259,6 +261,17 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in {"127.0.0.1:8000", "localhost:8000"}:
             self.send_error(403, "Localhost access only")
             return
+        token = getattr(self.server, "operator_token", None)
+        if token is None:
+            self.send_error(503, "Operator authentication is not configured")
+            return
+        if not authorized(self.headers.get("Authorization"), token):
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="KubeOps Console", charset="UTF-8"')
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         try:
             route = urlsplit(self.path)
         except ValueError:
@@ -300,7 +313,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    token = load_token()
     with ThreadingHTTPServer(("127.0.0.1", 8000), Handler) as server:
+        server.operator_token = token
         print("KubeOps Console: http://127.0.0.1:8000", flush=True)
         try:
             server.serve_forever()

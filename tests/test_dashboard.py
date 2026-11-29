@@ -101,12 +101,13 @@ class DashboardTests(unittest.TestCase):
 
     def test_missing_cluster_returns_helpful_503_and_rejects_other_hosts(self):
         with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+            server.operator_token = "test-operator-token-0123456789abcdef"
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
                 with patch("dashboard.main.snapshot", side_effect=OSError("private configuration detail")):
                     connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
-                    connection.request("GET", "/", headers={"Host": "localhost:8000"})
+                    connection.request("GET", "/", headers={"Host": "localhost:8000", "Authorization": "Bearer test-operator-token-0123456789abcdef"})
                     response = connection.getresponse()
                     self.assertEqual(response.status, 503)
                     body = response.read().decode()

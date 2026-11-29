@@ -87,7 +87,8 @@ After completing the Part 2 setup, apply the updated manifests and start the loc
 
 ```powershell
 kubectl --context kind-kubeops apply -k k8s
-python dashboard/main.py
+$env:KUBEOPS_OPERATOR_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+python -m dashboard.main
 ```
 
 Open http://127.0.0.1:8000/. It shows the image, ready/desired replicas, Service IP, and each Pod's phase, node, and restart count. Refresh the page to update the snapshot. Missing cluster access produces a helpful error instead of a blank page.
@@ -144,6 +145,14 @@ The workload page now shows the Service type, sorted selectors, and each port wi
 
 Day 1 of the 10-day completion plan adds EndpointSlice addresses, address family, ports, and ready/serving/terminating conditions. Slices are selected by Service label and checked against the current Service owner UID. Missing conditions show Unknown; endpoint conditions do not prove network connectivity. Reapply `kubectl --context kind-kubeops apply -k k8s` for the new namespace-scoped EndpointSlice list permission.
 
+## Part 12: local operator authentication (Day 2)
+
+The dashboard now requires an explicitly configured random ASCII token of at least 32 characters. Startup fails if it is absent or too short. Set it as shown in the startup command above and save it outside Git. In the browser login prompt, enter username `operator` and your token as the password. View the generated value locally with `$env:KUBEOPS_OPERATOR_TOKEN`; never paste it into a URL or commit it. Browser Basic credentials may be cached until the browser session ends. Restarting with a new token revokes the old one.
+
+Automated requests can use an Authorization Bearer header. Missing or invalid credentials receive 401 before any cluster read. Tokens are checked with constant-time comparison and never included in dashboard responses. This remains a localhost HTTP development server, not a public authentication service.
+
+Reapply the manifests for the separate `kubeops-operator` service account. It has the viewer permissions plus get/patch on only `deployments/scale` for `kubeops-utility` in the demo namespace. It cannot read Secrets, exec into Pods, or patch the full Deployment. The dashboard still uses the viewer identity for reads; no mutation endpoint is enabled in this release. Host kubeconfig impersonation privileges remain a development prerequisite.
+
 ## Next stage
 
-Day 2: authentication and restricted operator permissions.
+Day 3: bounded deployment and scaling controls, with explicit protection against cross-site mutation requests.

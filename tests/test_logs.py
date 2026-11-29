@@ -12,6 +12,7 @@ class LogTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        cls.server.operator_token = "test-operator-token-0123456789abcdef"
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
 
@@ -24,7 +25,7 @@ class LogTests(unittest.TestCase):
     def get(self, path):
         connection = HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
         try:
-            connection.request("GET", path, headers={"Host": "localhost:8000"})
+            connection.request("GET", path, headers={"Host": "localhost:8000", "Authorization": "Bearer test-operator-token-0123456789abcdef"})
             response = connection.getresponse()
             return response.status, response.read().decode()
         finally:
