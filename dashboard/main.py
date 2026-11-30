@@ -3,10 +3,12 @@
 import json
 import subprocess
 from datetime import datetime
+from hmac import compare_digest
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
+from dashboard.actions import controls, csrf_token, mutate
 from dashboard.auth import authorized, load_token
 
 KUBECTL = [
@@ -257,6 +259,42 @@ a{{color:#1753ad}}p{{line-height:1.6}}pre{{white-space:pre-wrap;overflow-wrap:an
 
 
 class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.connection.settimeout(5)
+        token = getattr(self.server, "operator_token", None)
+        host = self.headers.get("Host")
+        if host not in {"127.0.0.1:8000", "localhost:8000"} or self.headers.get("Origin") != f"http://{host}":
+            self.send_error(403, "Same-origin requests required")
+            return
+        if not authorized(self.headers.get("Authorization"), token):
+            self.send_error(401)
+            return
+        if self.path != "/actions":
+            self.send_error(404)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 1024 or self.headers.get("Content-Type") != "application/x-www-form-urlencoded":
+                raise ValueError("Invalid form")
+            fields = parse_qs(self.rfile.read(length).decode(), strict_parsing=True, keep_blank_values=True, max_num_fields=3)
+            if set(fields) != {"csrf", "action", "replicas"} or any(len(v) != 1 for v in fields.values()):
+                raise ValueError("Invalid fields")
+            if not compare_digest(fields["csrf"][0].encode(), csrf_token(token).encode()):
+                self.send_error(403, "Invalid CSRF token")
+                return
+            mutate(fields["action"][0], int(fields["replicas"][0]))
+        except (ValueError, UnicodeError):
+            self.send_error(400, "Choose a valid action and 1-3 replicas")
+            return
+        except (OSError, subprocess.SubprocessError):
+            self.send_error(409, "Action failed. Deploy requires a missing Deployment; scale requires an existing one. Check cluster access.")
+            return
+        self.send_response(303)
+        self.send_header("Location", "/")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def do_GET(self):
         if self.headers.get("Host") not in {"127.0.0.1:8000", "localhost:8000"}:
             self.send_error(403, "Localhost access only")
@@ -303,11 +341,13 @@ class Handler(BaseHTTPRequestHandler):
             )
             body = page(error=message).encode()
             status = 503
+        if route.path == "/":
+            body = body.replace(b"</main>", controls(token).encode() + b"</main>")
         self.send_response(status)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
         self.end_headers()
         self.wfile.write(body)
 

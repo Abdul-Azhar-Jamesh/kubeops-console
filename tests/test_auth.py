@@ -44,6 +44,20 @@ class AuthTests(unittest.TestCase):
                         connection.close()
                     snapshot.assert_not_called()
                     logs.assert_not_called()
+                with patch("dashboard.main.mutate") as mutate:
+                    for headers, body in [
+                        ({}, "action=scale&replicas=2&csrf=bad"),
+                        ({"Authorization": "Bearer " + TOKEN}, "action=scale&replicas=2&csrf=bad"),
+                        ({"Authorization": "Bearer " + TOKEN, "Origin": "http://localhost:8000"}, "action=scale&replicas=2&csrf=bad"),
+                    ]:
+                        connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                        connection.request("POST", "/actions", body=body, headers={
+                            "Host": "localhost:8000", "Content-Type": "application/x-www-form-urlencoded", **headers})
+                        response = connection.getresponse()
+                        self.assertIn(response.status, (401, 403))
+                        response.read()
+                        connection.close()
+                    mutate.assert_not_called()
             finally:
                 server.shutdown()
                 thread.join(timeout=5)

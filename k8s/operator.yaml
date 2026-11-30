@@ -10,6 +10,9 @@ metadata:
   name: kubeops-scale-operator
 rules:
   - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [create]
+  - apiGroups: [apps]
     resources: [deployments/scale]
     resourceNames: [kubeops-utility]
     verbs: [get, patch]

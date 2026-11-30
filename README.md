@@ -153,6 +153,14 @@ Automated requests can use an Authorization Bearer header. Missing or invalid cr
 
 Reapply the manifests for the separate `kubeops-operator` service account. It has the viewer permissions plus get/patch on only `deployments/scale` for `kubeops-utility` in the demo namespace. It cannot read Secrets, exec into Pods, or patch the full Deployment. The dashboard still uses the viewer identity for reads; no mutation endpoint is enabled in this release. Host kubeconfig impersonation privileges remain a development prerequisite.
 
+## Part 13: deployment and scaling controls (Day 3)
+
+The authenticated workload page now has a fixed-template Deploy action and a Scale action limited to 1-3 replicas. Both target only `kubeops-utility` in `kubeops-demo`. Deploy creates a missing Deployment using the repository template; it does not replace an existing object. Namespace, Service, identities and locally loaded image remain setup prerequisites. If the Deployment is absent, controls also appear on the unavailable-workload page.
+
+Reapply `kubectl --context kind-kubeops apply -k k8s` to enable operator Deployment creation. RBAC can restrict scale patches to a name, but cannot restrict create by name: creation permission is namespace-wide, with the fixed template enforced by the application. Keep the demo namespace dedicated. Reads still use the viewer identity. No arbitrary manifests, images, names, deletes or container commands are accepted.
+
+Mutations require authentication, an exact same-origin header, a secret-bound CSRF form token, a small form body, and validated inputs. Successful submission redirects to inspection; it does not claim the rollout has finished. Cluster failures return an explicit error without backend details.
+
 ## Next stage
 
-Day 3: bounded deployment and scaling controls, with explicit protection against cross-site mutation requests.
+Day 4: configuration management and approved image updates.

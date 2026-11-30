@@ -67,6 +67,21 @@ jobs:
               subprocess.run(['kubectl', '--context', 'kind-kubeops', 'create', '-f', '-'], input=json.dumps(event), text=True, check=True, timeout=15)
           html = urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:8000/', headers={'Authorization':'Bearer '+os.environ['KUBEOPS_OPERATOR_TOKEN']}), timeout=30).read().decode()
           assert 'DashboardSmokeRelated' in html and 'DashboardSmokeUnrelated' not in html
+          from dashboard.actions import csrf_token
+          from urllib.parse import urlencode
+          token = os.environ['KUBEOPS_OPERATOR_TOKEN']
+          def action(kind, replicas):
+              body = urlencode({'csrf': csrf_token(token), 'action': kind, 'replicas': replicas}).encode()
+              request = urllib.request.Request('http://127.0.0.1:8000/actions', data=body, headers={
+                  'Authorization': 'Bearer '+token, 'Origin': 'http://127.0.0.1:8000',
+                  'Content-Type': 'application/x-www-form-urlencoded'})
+              with urllib.request.urlopen(request, timeout=40) as response:
+                  assert response.status in (200, 503)
+          action('scale', 2)
+          subprocess.run(['kubectl', '--context', 'kind-kubeops', '-n', 'kubeops-demo', 'wait', '--for=jsonpath={.status.readyReplicas}=2', 'deployment/kubeops-utility', '--timeout=90s'], check=True)
+          subprocess.run(['kubectl', '--context', 'kind-kubeops', '-n', 'kubeops-demo', 'delete', 'deployment/kubeops-utility', '--wait=true'], check=True)
+          action('deploy', 1)
+          subprocess.run(['kubectl', '--context', 'kind-kubeops', '-n', 'kubeops-demo', 'rollout', 'status', 'deployment/kubeops-utility', '--timeout=90s'], check=True)
           PY
       - name: Kubernetes failure evidence
         if: failure()
