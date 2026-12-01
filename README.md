@@ -145,7 +145,7 @@ The workload page now shows the Service type, sorted selectors, and each port wi
 
 Day 1 of the 10-day completion plan adds EndpointSlice addresses, address family, ports, and ready/serving/terminating conditions. Slices are selected by Service label and checked against the current Service owner UID. Missing conditions show Unknown; endpoint conditions do not prove network connectivity. Reapply `kubectl --context kind-kubeops apply -k k8s` for the new namespace-scoped EndpointSlice list permission.
 
-## Part 12: local operator authentication (Day 2)
+## Part 12: local operator authentication
 
 The dashboard now requires an explicitly configured random ASCII token of at least 32 characters. Startup fails if it is absent or too short. Set it as shown in the startup command above and save it outside Git. In the browser login prompt, enter username `operator` and your token as the password. View the generated value locally with `$env:KUBEOPS_OPERATOR_TOKEN`; never paste it into a URL or commit it. Browser Basic credentials may be cached until the browser session ends. Restarting with a new token revokes the old one.
 
@@ -153,7 +153,7 @@ Automated requests can use an Authorization Bearer header. Missing or invalid cr
 
 Reapply the manifests for the separate `kubeops-operator` service account. It has the viewer permissions plus get/patch on only `deployments/scale` for `kubeops-utility` in the demo namespace. It cannot read Secrets, exec into Pods, or patch the full Deployment. The dashboard still uses the viewer identity for reads; no mutation endpoint is enabled in this release. Host kubeconfig impersonation privileges remain a development prerequisite.
 
-## Part 13: deployment and scaling controls (Day 3)
+## Part 13: deployment and scaling controls 
 
 The authenticated workload page now has a fixed-template Deploy action and a Scale action limited to 1-3 replicas. Both target only `kubeops-utility` in `kubeops-demo`. Deploy creates a missing Deployment using the repository template; it does not replace an existing object. Namespace, Service, identities and locally loaded image remain setup prerequisites. If the Deployment is absent, controls also appear on the unavailable-workload page.
 
@@ -161,7 +161,7 @@ Reapply `kubectl --context kind-kubeops apply -k k8s` to enable operator Deploym
 
 Mutations require authentication, an exact same-origin header, a secret-bound CSRF form token, a small form body, and validated inputs. Successful submission redirects to inspection; it does not claim the rollout has finished. Cluster failures return an explicit error without backend details.
 
-## Part 14: approved releases and configuration (Day 4)
+## Part 14: approved releases and configuration 
 
 The update form changes only the utility container image and its non-sensitive MESSAGE setting in one Deployment template patch. Images are limited to `kubeops-utility:v1` and `kubeops-utility:v2`; messages must contain 1-256 characters. Other environment entries, including Pod/node identity, are preserved by strategic merge. A resourceVersion guard rejects concurrent edits instead of silently overwriting them. The existing authenticated, same-origin, CSRF-protected action route is reused.
 
