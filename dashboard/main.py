@@ -8,7 +8,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from dashboard.actions import controls, csrf_token, mutate
+from dashboard.actions import controls, csrf_token, mutate, release
 from dashboard.auth import authorized, load_token
 
 KUBECTL = [
@@ -274,20 +274,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 1024 or self.headers.get("Content-Type") != "application/x-www-form-urlencoded":
+            if not 0 < length <= 4096 or self.headers.get("Content-Type") != "application/x-www-form-urlencoded":
                 raise ValueError("Invalid form")
-            fields = parse_qs(self.rfile.read(length).decode(), strict_parsing=True, keep_blank_values=True, max_num_fields=3)
-            if set(fields) != {"csrf", "action", "replicas"} or any(len(v) != 1 for v in fields.values()):
+            fields = parse_qs(self.rfile.read(length).decode(), strict_parsing=True, keep_blank_values=True, max_num_fields=4)
+            expected = {"csrf", "action", "image", "message"} if fields.get("action") == ["release"] else {"csrf", "action", "replicas"}
+            if set(fields) != expected or any(len(v) != 1 for v in fields.values()):
                 raise ValueError("Invalid fields")
             if not compare_digest(fields["csrf"][0].encode(), csrf_token(token).encode()):
                 self.send_error(403, "Invalid CSRF token")
                 return
-            mutate(fields["action"][0], int(fields["replicas"][0]))
+            if fields["action"][0] == "release":
+                release(fields["image"][0], fields["message"][0])
+            else:
+                mutate(fields["action"][0], int(fields["replicas"][0]))
         except (ValueError, UnicodeError):
-            self.send_error(400, "Choose a valid action and 1-3 replicas")
+            self.send_error(400, "Invalid action, replica count, image, or message")
             return
         except (OSError, subprocess.SubprocessError):
-            self.send_error(409, "Action failed. Deploy requires a missing Deployment; scale requires an existing one. Check cluster access.")
+            self.send_error(409, "Action failed. Check cluster access and workload state; concurrent changes require a fresh retry.")
             return
         self.send_response(303)
         self.send_header("Location", "/")

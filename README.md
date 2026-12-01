@@ -161,6 +161,20 @@ Reapply `kubectl --context kind-kubeops apply -k k8s` to enable operator Deploym
 
 Mutations require authentication, an exact same-origin header, a secret-bound CSRF form token, a small form body, and validated inputs. Successful submission redirects to inspection; it does not claim the rollout has finished. Cluster failures return an explicit error without backend details.
 
+## Part 14: approved releases and configuration (Day 4)
+
+The update form changes only the utility container image and its non-sensitive MESSAGE setting in one Deployment template patch. Images are limited to `kubeops-utility:v1` and `kubeops-utility:v2`; messages must contain 1-256 characters. Other environment entries, including Pod/node identity, are preserved by strategic merge. A resourceVersion guard rejects concurrent edits instead of silently overwriting them. The existing authenticated, same-origin, CSRF-protected action route is reused.
+
+Build and load v2 before selecting it:
+
+```powershell
+docker build --build-arg APP_VERSION=v2 -t kubeops-utility:v2 workloads/utility
+kind load docker-image kubeops-utility:v2 --name kubeops
+kubectl --context kind-kubeops apply -k k8s
+```
+
+Operator RBAC now permits patching the named demo Deployment. Kubernetes RBAC cannot restrict individual patch fields: the image/message restrictions are application validation, not a field-level RBAC boundary. Configuration is stored in the versioned Pod template, not a separate ConfigMap or Secret. Submission does not guarantee a healthy rollout; inspect its conditions. Reapplying the base manifest resets the demo image/message to its defaults.
+
 ## Next stage
 
-Day 4: configuration management and approved image updates.
+Day 5: release history and rollback.

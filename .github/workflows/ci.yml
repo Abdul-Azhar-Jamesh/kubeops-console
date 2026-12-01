@@ -26,7 +26,8 @@ jobs:
           chmod +x /tmp/kind
           /tmp/kind create cluster --name kubeops --image kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed --wait 3m
           docker tag kubeops-utility:test kubeops-utility:v1
-          /tmp/kind load docker-image kubeops-utility:v1 --name kubeops
+          docker build --build-arg APP_VERSION=v2 -t kubeops-utility:v2 workloads/utility
+          /tmp/kind load docker-image kubeops-utility:v1 kubeops-utility:v2 --name kubeops
       - name: Deploy and verify the Kubernetes workload
         run: |
           kubectl --context kind-kubeops apply -k k8s
@@ -46,7 +47,8 @@ jobs:
           operator=system:serviceaccount:kubeops-demo:kubeops-operator
           test "$(kubectl --context kind-kubeops -n kubeops-demo auth can-i patch deployments/kubeops-utility --subresource=scale --as=$operator)" = yes
           test "$(kubectl --context kind-kubeops -n kubeops-demo auth can-i patch deployments/unrelated --subresource=scale --as=$operator)" = no
-          test "$(kubectl --context kind-kubeops -n kubeops-demo auth can-i patch deployments/kubeops-utility --as=$operator)" = no
+          test "$(kubectl --context kind-kubeops -n kubeops-demo auth can-i patch deployments/kubeops-utility --as=$operator)" = yes
+          test "$(kubectl --context kind-kubeops -n kubeops-demo auth can-i patch deployments/unrelated --as=$operator)" = no
           test "$(kubectl --context kind-kubeops -n kubeops-demo auth can-i get secrets --as=$operator)" = no
           test "$(kubectl --context kind-kubeops -n kubeops-demo auth can-i create pods/exec --as=$operator)" = no
           python -m dashboard.main >dashboard.log 2>&1 &
@@ -70,8 +72,10 @@ jobs:
           from dashboard.actions import csrf_token
           from urllib.parse import urlencode
           token = os.environ['KUBEOPS_OPERATOR_TOKEN']
-          def action(kind, replicas):
-              body = urlencode({'csrf': csrf_token(token), 'action': kind, 'replicas': replicas}).encode()
+          def action(kind, replicas=1, **extra):
+              fields = {'csrf': csrf_token(token), 'action': kind}
+              fields.update(extra if kind == 'release' else {'replicas': replicas})
+              body = urlencode(fields).encode()
               request = urllib.request.Request('http://127.0.0.1:8000/actions', data=body, headers={
                   'Authorization': 'Bearer '+token, 'Origin': 'http://127.0.0.1:8000',
                   'Content-Type': 'application/x-www-form-urlencoded'})
@@ -82,6 +86,13 @@ jobs:
           subprocess.run(['kubectl', '--context', 'kind-kubeops', '-n', 'kubeops-demo', 'delete', 'deployment/kubeops-utility', '--wait=true'], check=True)
           action('deploy', 1)
           subprocess.run(['kubectl', '--context', 'kind-kubeops', '-n', 'kubeops-demo', 'rollout', 'status', 'deployment/kubeops-utility', '--timeout=90s'], check=True)
+          action('release', image='kubeops-utility:v2', message='updated by console')
+          subprocess.run(['kubectl', '--context', 'kind-kubeops', '-n', 'kubeops-demo', 'rollout', 'status', 'deployment/kubeops-utility', '--timeout=90s'], check=True)
+          deployment = read('deployment', 'kubeops-utility')
+          container = deployment['spec']['template']['spec']['containers'][0]
+          assert container['image'] == 'kubeops-utility:v2'
+          assert next(e['value'] for e in container['env'] if e['name'] == 'MESSAGE') == 'updated by console'
+          assert any(e['name'] == 'POD_NAME' and 'valueFrom' in e for e in container['env'])
           PY
       - name: Kubernetes failure evidence
         if: failure()
