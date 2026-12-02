@@ -8,8 +8,9 @@ from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from dashboard.actions import controls, csrf_token, mutate, release
+from dashboard.actions import controls, csrf_token, mutate, release, rollback
 from dashboard.auth import authorized, load_token
+from dashboard.history import history_html, revisions
 
 KUBECTL = [
     "kubectl", "--context", "kind-kubeops", "--namespace", "kubeops-demo",
@@ -175,7 +176,7 @@ def snapshot():
     }
 
 
-def page(data=None, error=None, logs=None):
+def page(data=None, error=None, logs=None, history=None):
     rows = "" if data is None else "".join(
         "<tr>" + "".join(f"<td>{escape(str(p[key]))}</td>" for key in ("name", "phase", "ready", "node", "restarts", "reason"))
         + f'<td>{escape(str(p.get("qos", "Unknown")))}</td>'
@@ -185,6 +186,8 @@ def page(data=None, error=None, logs=None):
     )
     if error:
         content = f'<p role="alert">{escape(error)}</p>'
+    elif history is not None:
+        content = history
     elif logs is not None:
         content = (
             f"<h2>Logs: {escape(logs[0])}</h2><p>Latest 200 lines, capped at 64 KiB. Current utility container only.</p>"
@@ -254,13 +257,21 @@ table{{border-collapse:collapse;width:100%}}th,td{{padding:.7rem;text-align:left
 a{{color:#1753ad}}p{{line-height:1.6}}pre{{white-space:pre-wrap;overflow-wrap:anywhere}}
 </style></head><body><main><h1>KubeOps Console</h1>
 <p>Read-only · kind-kubeops / kubeops-demo / kubeops-utility</p>
-<p><a href="/">Refresh workload</a></p>{content}
+<p><a href="/">Refresh workload</a> | <a href="/history">Release history</a></p>{content}
 <p>This is a point-in-time snapshot. Refresh to see changes.</p></main></body></html>"""
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.connection.settimeout(5)
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= 4096:
+                raise ValueError("Invalid body size")
+            raw_body = self.rfile.read(length)
+        except (ValueError, OSError):
+            self.send_error(400, "Invalid or incomplete request body")
+            return
         token = getattr(self.server, "operator_token", None)
         host = self.headers.get("Host")
         if host not in {"127.0.0.1:8000", "localhost:8000"} or self.headers.get("Origin") != f"http://{host}":
@@ -276,14 +287,18 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 4096 or self.headers.get("Content-Type") != "application/x-www-form-urlencoded":
                 raise ValueError("Invalid form")
-            fields = parse_qs(self.rfile.read(length).decode(), strict_parsing=True, keep_blank_values=True, max_num_fields=4)
+            fields = parse_qs(raw_body.decode(), strict_parsing=True, keep_blank_values=True, max_num_fields=4)
             expected = {"csrf", "action", "image", "message"} if fields.get("action") == ["release"] else {"csrf", "action", "replicas"}
+            if fields.get("action") == ["rollback"]:
+                expected = {"csrf", "action", "revision"}
             if set(fields) != expected or any(len(v) != 1 for v in fields.values()):
                 raise ValueError("Invalid fields")
             if not compare_digest(fields["csrf"][0].encode(), csrf_token(token).encode()):
                 self.send_error(403, "Invalid CSRF token")
                 return
-            if fields["action"][0] == "release":
+            if fields["action"][0] == "rollback":
+                rollback(int(fields["revision"][0]))
+            elif fields["action"][0] == "release":
                 release(fields["image"][0], fields["message"][0])
             else:
                 mutate(fields["action"][0], int(fields["replicas"][0]))
@@ -319,11 +334,15 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_error(400, "Invalid request path")
             return
-        if route.path not in {"/", "/logs"}:
+        if route.path not in {"/", "/logs", "/history"}:
             self.send_error(404)
             return
         try:
-            if route.path == "/logs":
+            if route.path == "/history":
+                deployment = read("deployment", "kubeops-utility")
+                items = revisions(deployment, read("replicasets", "-l", "app=kubeops-utility")["items"])
+                body = page(history=history_html(items, csrf_token(token))).encode()
+            elif route.path == "/logs":
                 try:
                     query = parse_qs(route.query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
                 except ValueError:

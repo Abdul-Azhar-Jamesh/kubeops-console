@@ -9,6 +9,9 @@ kind: Role
 metadata:
   name: kubeops-viewer
 rules:
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [list]
   - apiGroups: [discovery.k8s.io]
     resources: [endpointslices]
     verbs: [list]

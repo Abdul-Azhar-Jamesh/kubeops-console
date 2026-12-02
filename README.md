@@ -175,6 +175,10 @@ kubectl --context kind-kubeops apply -k k8s
 
 Operator RBAC now permits patching the named demo Deployment. Kubernetes RBAC cannot restrict individual patch fields: the image/message restrictions are application validation, not a field-level RBAC boundary. Configuration is stored in the versioned Pod template, not a separate ConfigMap or Secret. Submission does not guarantee a healthy rollout; inspect its conditions. Reapplying the base manifest resets the demo image/message to its defaults.
 
+## Part 15: release history and rollback
+
+The authenticated Release history page lists retained ReplicaSet revisions owned by the current Deployment UID. Restore validates the revision, approved image, and literal MESSAGE, then atomically updates those two supported fields with a Deployment UID/resourceVersion guard. Replica count, resource settings, and other fields are preserved. Missing or ambiguous revisions are rejected. Reapply the manifests for namespace-scoped ReplicaSet list access. History is subject to Kubernetes revision retention; it is not a permanent audit log. Existing same-origin, authentication and CSRF protections apply.
+
 ## Next stage
 
-Day 5: release history and rollback.
+Day 6: Jobs and CronJobs.

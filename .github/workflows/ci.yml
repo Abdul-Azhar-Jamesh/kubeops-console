@@ -93,6 +93,16 @@ jobs:
           assert container['image'] == 'kubeops-utility:v2'
           assert next(e['value'] for e in container['env'] if e['name'] == 'MESSAGE') == 'updated by console'
           assert any(e['name'] == 'POD_NAME' and 'valueFrom' in e for e in container['env'])
+          from dashboard.history import revisions
+          history = revisions(deployment, read('replicasets','-l','app=kubeops-utility')['items'])
+          target = next(r for r in history if r['image'] == 'kubeops-utility:v1')
+          body = urlencode({'csrf': csrf_token(token), 'action': 'rollback', 'revision': target['revision']}).encode()
+          request = urllib.request.Request('http://127.0.0.1:8000/actions', data=body, headers={'Authorization':'Bearer '+token, 'Origin':'http://127.0.0.1:8000', 'Content-Type':'application/x-www-form-urlencoded'})
+          urllib.request.urlopen(request, timeout=40).close()
+          subprocess.run(['kubectl','--context','kind-kubeops','-n','kubeops-demo','rollout','status','deployment/kubeops-utility','--timeout=90s'], check=True)
+          restored = read('deployment','kubeops-utility')['spec']['template']['spec']['containers'][0]
+          assert restored['image'] == target['image']
+          assert next(e['value'] for e in restored['env'] if e['name']=='MESSAGE') == target['message']
           PY
       - name: Kubernetes failure evidence
         if: failure()
