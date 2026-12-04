@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from dashboard.actions import controls, csrf_token, mutate, release, rollback
 from dashboard.auth import authorized, load_token
 from dashboard.history import history_html, revisions
+from dashboard.tasks import task_action, tasks_html
 
 KUBECTL = [
     "kubectl", "--context", "kind-kubeops", "--namespace", "kubeops-demo",
@@ -27,12 +28,12 @@ class PodNotFound(Exception):
     pass
 
 
-def pod_logs(name):
-    pods = read("pods", "-l", "app=kubeops-utility")["items"]
+def pod_logs(name, task=False):
+    pods = read("pods", "-l", "kubeops.task=health" if task else "app=kubeops-utility")["items"]
     if not any(p["metadata"]["name"] == name for p in pods):
         raise PodNotFound("Demo Pod not found")
     result = subprocess.run(
-        [*KUBECTL, "logs", f"pod/{name}", "--container=utility", "--tail=200", "--limit-bytes=65536", "--timestamps=true"],
+        [*KUBECTL, "logs", f"pod/{name}", "--container=checker" if task else "--container=utility", "--tail=200", "--limit-bytes=65536", "--timestamps=true"],
         capture_output=True, check=True, timeout=10,
     )
     return result.stdout[:65536].decode("utf-8", errors="replace")
@@ -190,7 +191,7 @@ def page(data=None, error=None, logs=None, history=None):
         content = history
     elif logs is not None:
         content = (
-            f"<h2>Logs: {escape(logs[0])}</h2><p>Latest 200 lines, capped at 64 KiB. Current utility container only.</p>"
+            f"<h2>Logs: {escape(logs[0])}</h2><p>Latest 200 lines, capped at 64 KiB. Current selected container only.</p>"
             f"<pre>{escape(logs[1]) if logs[1] else 'No log output available.'}</pre>"
         )
     else:
@@ -257,7 +258,7 @@ table{{border-collapse:collapse;width:100%}}th,td{{padding:.7rem;text-align:left
 a{{color:#1753ad}}p{{line-height:1.6}}pre{{white-space:pre-wrap;overflow-wrap:anywhere}}
 </style></head><body><main><h1>KubeOps Console</h1>
 <p>Read-only · kind-kubeops / kubeops-demo / kubeops-utility</p>
-<p><a href="/">Refresh workload</a> | <a href="/history">Release history</a></p>{content}
+<p><a href="/">Refresh workload</a> | <a href="/history">Release history</a> | <a href="/tasks">Tasks</a></p>{content}
 <p>This is a point-in-time snapshot. Refresh to see changes.</p></main></body></html>"""
 
 
@@ -289,6 +290,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Invalid form")
             fields = parse_qs(raw_body.decode(), strict_parsing=True, keep_blank_values=True, max_num_fields=4)
             expected = {"csrf", "action", "image", "message"} if fields.get("action") == ["release"] else {"csrf", "action", "replicas"}
+            if fields.get("action", [""])[0] in {"task-run", "task-schedule", "task-suspend", "task-resume"}:
+                expected = {"csrf", "action", "schedule"}
             if fields.get("action") == ["rollback"]:
                 expected = {"csrf", "action", "revision"}
             if set(fields) != expected or any(len(v) != 1 for v in fields.values()):
@@ -296,7 +299,9 @@ class Handler(BaseHTTPRequestHandler):
             if not compare_digest(fields["csrf"][0].encode(), csrf_token(token).encode()):
                 self.send_error(403, "Invalid CSRF token")
                 return
-            if fields["action"][0] == "rollback":
+            if fields["action"][0].startswith("task-"):
+                task_action(fields["action"][0], fields["schedule"][0])
+            elif fields["action"][0] == "rollback":
                 rollback(int(fields["revision"][0]))
             elif fields["action"][0] == "release":
                 release(fields["image"][0], fields["message"][0])
@@ -334,15 +339,17 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_error(400, "Invalid request path")
             return
-        if route.path not in {"/", "/logs", "/history"}:
+        if route.path not in {"/", "/logs", "/history", "/tasks", "/tasklogs"}:
             self.send_error(404)
             return
         try:
-            if route.path == "/history":
+            if route.path == "/tasks":
+                body = page(history=tasks_html(read, csrf_token(token))).encode()
+            elif route.path == "/history":
                 deployment = read("deployment", "kubeops-utility")
                 items = revisions(deployment, read("replicasets", "-l", "app=kubeops-utility")["items"])
                 body = page(history=history_html(items, csrf_token(token))).encode()
-            elif route.path == "/logs":
+            elif route.path in {"/logs", "/tasklogs"}:
                 try:
                     query = parse_qs(route.query, keep_blank_values=True, strict_parsing=True, max_num_fields=1)
                 except ValueError:
@@ -352,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_error(400, "Specify one demo Pod")
                     return
                 name = query["pod"][0]
-                body = page(logs=(name, pod_logs(name))).encode()
+                body = page(logs=(name, pod_logs(name, task=True) if route.path == "/tasklogs" else pod_logs(name))).encode()
             else:
                 body = page(snapshot()).encode()
             status = 200

@@ -9,6 +9,13 @@ kind: Role
 metadata:
   name: kubeops-scale-operator
 rules:
+  - apiGroups: [batch]
+    resources: [jobs, cronjobs]
+    verbs: [create]
+  - apiGroups: [batch]
+    resources: [cronjobs]
+    resourceNames: [kubeops-health]
+    verbs: [get, patch]
   - apiGroups: [apps]
     resources: [deployments]
     resourceNames: [kubeops-utility]

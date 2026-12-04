@@ -103,6 +103,22 @@ jobs:
           restored = read('deployment','kubeops-utility')['spec']['template']['spec']['containers'][0]
           assert restored['image'] == target['image']
           assert next(e['value'] for e in restored['env'] if e['name']=='MESSAGE') == target['message']
+          def task(kind, schedule='none'):
+              body = urlencode({'csrf':csrf_token(token), 'action':kind, 'schedule':schedule}).encode()
+              request = urllib.request.Request('http://127.0.0.1:8000/actions', data=body, headers={'Authorization':'Bearer '+token,'Origin':'http://127.0.0.1:8000','Content-Type':'application/x-www-form-urlencoded'})
+              urllib.request.urlopen(request,timeout=40).close()
+          task('task-run')
+          jobs = read('jobs','-l','kubeops.task=health')['items']
+          assert jobs
+          subprocess.run(['kubectl','--context','kind-kubeops','-n','kubeops-demo','wait','--for=condition=complete','job/'+jobs[-1]['metadata']['name'],'--timeout=90s'],check=True)
+          task('task-schedule','*/5 * * * *')
+          task('task-suspend')
+          schedules = read('cronjobs','-l','kubeops.task=health')['items']
+          assert schedules[0]['spec']['suspend'] is True
+          task('task-resume')
+          assert read('cronjobs','-l','kubeops.task=health')['items'][0]['spec']['suspend'] is False
+          request = urllib.request.Request('http://127.0.0.1:8000/tasks',headers={'Authorization':'Bearer '+token})
+          assert 'Health-check tasks' in urllib.request.urlopen(request,timeout=30).read().decode()
           PY
       - name: Kubernetes failure evidence
         if: failure()

@@ -179,6 +179,12 @@ Operator RBAC now permits patching the named demo Deployment. Kubernetes RBAC ca
 
 The authenticated Release history page lists retained ReplicaSet revisions owned by the current Deployment UID. Restore validates the revision, approved image, and literal MESSAGE, then atomically updates those two supported fields with a Deployment UID/resourceVersion guard. Replica count, resource settings, and other fields are preserved. Missing or ambiguous revisions are rejected. Reapply the manifests for namespace-scoped ReplicaSet list access. History is subject to Kubernetes revision retention; it is not a permanent audit log. Existing same-origin, authentication and CSRF protections apply.
 
+## Part 16: health-check Jobs and CronJobs
+
+Tasks runs a fixed, non-redirecting check of the demo readiness endpoint, or creates the named kubeops-health CronJob (every five minutes or hourly, UTC). Suspend/resume affects future schedule execution, not existing Jobs. Creating an already-existing schedule returns a conflict. Status and bounded checker logs are available on the authenticated Tasks page.
+
+Reapply the manifests for batch permissions. Job creation is namespace-wide in RBAC; fixed images, commands, destination and schedules are enforced by the application. Jobs have one retry, a 60-second deadline, and a 10-minute completion TTL. CronJobs use Forbid concurrency and retain two successful/failed Jobs. This is a local single-operator demo, not a general task platform; repeated manual submissions are not globally rate-limited. No arbitrary URLs or commands are accepted.
+
 ## Next stage
 
-Day 6: Jobs and CronJobs.
+Day 7: stateful workloads and persistent storage.
