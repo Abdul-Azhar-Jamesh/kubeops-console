@@ -185,6 +185,14 @@ Tasks runs a fixed, non-redirecting check of the demo readiness endpoint, or cre
 
 Reapply the manifests for batch permissions. Job creation is namespace-wide in RBAC; fixed images, commands, destination and schedules are enforced by the application. Jobs have one retry, a 60-second deadline, and a 10-minute completion TTL. CronJobs use Forbid concurrency and retain two successful/failed Jobs. This is a local single-operator demo, not a general task platform; repeated manual submissions are not globally rate-limited. No arbitrary URLs or commands are accepted.
 
+## Part 17: persistent stateful demo
+
+Reapply the RBAC manifests, then open Storage and deploy the fixed single-replica persistent-file service. It creates a headless Service and StatefulSet with a 1Gi ReadWriteOnce volumeClaimTemplate using the cluster default StorageClass. The viewer shows claim binding, class, requested size and volume name. A default dynamic storage provisioner is required; a Pending claim does not indicate successful provisioning.
+
+The demo initializes /data/value only when absent and serves it internally. It is a persistence demonstration, not a database. Claims are explicitly retained on StatefulSet deletion/scaling, and no dashboard delete action is provided. Deleting the namespace/cluster can still destroy local storage. Repeated Deploy returns a conflict; if creation partially fails, inspect both resources and repair with administrator kubectl rather than assuming atomicity. RBAC creation permissions are namespace-wide; the fixed template is enforced by application code.
+
+Inspect with `kubectl --context kind-kubeops -n kubeops-demo get statefulsets,pvc`. Optional localhost access: `kubectl --context kind-kubeops -n kubeops-demo port-forward pod/kubeops-storage-0 8081:8080`. Do not use this demo for sensitive files or production data.
+
 ## Next stage
 
-Day 7: stateful workloads and persistent storage.
+Day 8: node placement and diagnostic agents.

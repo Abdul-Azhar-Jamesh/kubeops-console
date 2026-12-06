@@ -9,6 +9,12 @@ kind: Role
 metadata:
   name: kubeops-viewer
 rules:
+  - apiGroups: [apps]
+    resources: [statefulsets]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [list]
   - apiGroups: [batch]
     resources: [jobs, cronjobs]
     verbs: [list]
