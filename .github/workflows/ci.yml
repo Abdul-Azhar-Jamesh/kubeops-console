@@ -24,7 +24,7 @@ jobs:
         run: |
           curl --fail --location --output /tmp/kind https://kind.sigs.k8s.io/dl/v0.33.0/kind-linux-amd64
           chmod +x /tmp/kind
-          /tmp/kind create cluster --name kubeops --image kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed --wait 3m
+          /tmp/kind create cluster --name kubeops --config k8s/kind-multinode.yaml --wait 3m
           docker tag kubeops-utility:test kubeops-utility:v1
           docker build --build-arg APP_VERSION=v2 -t kubeops-utility:v2 workloads/utility
           /tmp/kind load docker-image kubeops-utility:v1 kubeops-utility:v2 --name kubeops
@@ -141,6 +141,25 @@ jobs:
           request = urllib.request.Request('http://127.0.0.1:8000/storage',headers={'Authorization':'Bearer '+token})
           html = urllib.request.urlopen(request,timeout=30).read().decode()
           assert 'Bound' in html and 'data-kubeops-storage-0' in html
+          def node_action(kind, **extra):
+              body = urlencode({'csrf':csrf_token(token), 'action':kind, **extra}).encode()
+              request = urllib.request.Request('http://127.0.0.1:8000/actions',data=body,headers={'Authorization':'Bearer '+token,'Origin':'http://127.0.0.1:8000','Content-Type':'application/x-www-form-urlencoded'})
+              urllib.request.urlopen(request,timeout=40).close()
+          node_action('placement',pool='batch')
+          subprocess.run(admin+['rollout','status','deployment/kubeops-utility','--timeout=120s'],check=True)
+          pods = read('pods','-l','app=kubeops-utility')['items']
+          nodes = {n['metadata']['name']:n for n in read('nodes')['items']}
+          for pod in pods:
+              if not pod['metadata'].get('deletionTimestamp'):
+                  assert nodes[pod['spec']['nodeName']]['metadata']['labels']['kubeops.example/pool']=='batch'
+          node_action('agent-deploy')
+          subprocess.run(admin+['rollout','status','daemonset/kubeops-diagnostics','--timeout=120s'],check=True)
+          agents = read('daemonsets','-l','app=kubeops-diagnostics')['items'][0]['status']
+          assert agents['numberReady']==agents['desiredNumberScheduled']==2
+          request = urllib.request.Request('http://127.0.0.1:8000/nodes',headers={'Authorization':'Bearer '+token})
+          assert 'Nodes and placement' in urllib.request.urlopen(request,timeout=30).read().decode()
+          node_action('placement',pool='any')
+          subprocess.run(admin+['rollout','status','deployment/kubeops-utility','--timeout=120s'],check=True)
           PY
       - name: Kubernetes failure evidence
         if: failure()

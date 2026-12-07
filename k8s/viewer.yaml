@@ -10,6 +10,9 @@ metadata:
   name: kubeops-viewer
 rules:
   - apiGroups: [apps]
+    resources: [daemonsets]
+    verbs: [list]
+  - apiGroups: [apps]
     resources: [statefulsets]
     verbs: [list]
   - apiGroups: [""]

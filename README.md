@@ -51,7 +51,7 @@ This uses Python's standard-library HTTP server as a small local demonstration w
 Requires Docker Desktop running Linux containers, [kind 0.33.0](https://kind.sigs.k8s.io/docs/user/quick-start/), and kubectl. Run from the repository root. Use a dedicated disposable cluster named `kubeops`; these commands do not deploy to your normal cluster context.
 
 ```powershell
-kind create cluster --name kubeops --image kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed --wait 3m
+kind create cluster --name kubeops --config k8s/kind-multinode.yaml --wait 3m
 docker build -t kubeops-utility:v1 workloads/utility
 kind load docker-image kubeops-utility:v1 --name kubeops
 kubectl --context kind-kubeops apply -k k8s
@@ -193,6 +193,14 @@ The demo initializes /data/value only when absent and serves it internally. It i
 
 Inspect with `kubectl --context kind-kubeops -n kubeops-demo get statefulsets,pvc`. Optional localhost access: `kubectl --context kind-kubeops -n kubeops-demo port-forward pod/kubeops-storage-0 8081:8080`. Do not use this demo for sensitive files or production data.
 
+## Part 18: node pools and diagnostic agents
+
+Nodes shows readiness, approved pool labels, taints, and diagnostic DaemonSet coverage. Placement choices are any, general, and batch. Required node affinity selects the pool; batch also adds its NoSchedule toleration. Any clears the managed affinity/tolerations. These fields replace any previous custom placement on the demo Deployment; they do not move nodes or bypass other scheduling constraints. Updates use a resourceVersion guard. No node mutation permission is granted.
+
+The provided multi-node kind profile has one control-plane and two workers, labeled general/batch; batch is tainted. It is used for fresh setup and CI. Existing clusters are not automatically rebuilt: deleting a cluster can destroy the persistent demo data. Back up needed data before recreating a cluster. On a cluster without these pools, selecting one can leave the demo Pending.
+
+Reapply the base manifests for read-only cluster-wide node listing and namespace DaemonSet permissions. Deploy agents from Nodes: the fixed non-root workload runs only on labeled worker pools, tolerates the batch taint, uses no host mounts/tokens/privileges, and reports its own Downward API identity. It is not a host monitoring agent. Repeated create returns a conflict. CI verifies batch placement, two ready agents, and placement reset.
+
 ## Next stage
 
-Day 8: node placement and diagnostic agents.
+Day 9: end-to-end tests, security review, and UI cleanup.

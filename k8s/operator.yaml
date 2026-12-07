@@ -10,6 +10,9 @@ metadata:
   name: kubeops-scale-operator
 rules:
   - apiGroups: [apps]
+    resources: [daemonsets]
+    verbs: [create]
+  - apiGroups: [apps]
     resources: [statefulsets]
     verbs: [create]
   - apiGroups: [""]

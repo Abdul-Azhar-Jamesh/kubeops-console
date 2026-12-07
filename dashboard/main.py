@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from dashboard.actions import controls, csrf_token, mutate, release, rollback
 from dashboard.auth import authorized, load_token
 from dashboard.history import history_html, revisions
+from dashboard.placement import deploy_agent, nodes_html, placement_action
 from dashboard.storage import deploy_storage, storage_html
 from dashboard.tasks import task_action, tasks_html
 
@@ -259,7 +260,7 @@ table{{border-collapse:collapse;width:100%}}th,td{{padding:.7rem;text-align:left
 a{{color:#1753ad}}p{{line-height:1.6}}pre{{white-space:pre-wrap;overflow-wrap:anywhere}}
 </style></head><body><main><h1>KubeOps Console</h1>
 <p>Read-only · kind-kubeops / kubeops-demo / kubeops-utility</p>
-<p><a href="/">Refresh workload</a> | <a href="/history">Release history</a> | <a href="/tasks">Tasks</a> | <a href="/storage">Storage</a></p>{content}
+<p><a href="/">Refresh workload</a> | <a href="/history">Release history</a> | <a href="/tasks">Tasks</a> | <a href="/storage">Storage</a> | <a href="/nodes">Nodes</a></p>{content}
 <p>This is a point-in-time snapshot. Refresh to see changes.</p></main></body></html>"""
 
 
@@ -293,7 +294,9 @@ class Handler(BaseHTTPRequestHandler):
             expected = {"csrf", "action", "image", "message"} if fields.get("action") == ["release"] else {"csrf", "action", "replicas"}
             if fields.get("action", [""])[0] in {"task-run", "task-schedule", "task-suspend", "task-resume"}:
                 expected = {"csrf", "action", "schedule"}
-            if fields.get("action") == ["storage-deploy"]:
+            if fields.get("action") == ["placement"]:
+                expected = {"csrf", "action", "pool"}
+            if fields.get("action") in (["storage-deploy"], ["agent-deploy"]):
                 expected = {"csrf", "action"}
             if fields.get("action") == ["rollback"]:
                 expected = {"csrf", "action", "revision"}
@@ -302,7 +305,11 @@ class Handler(BaseHTTPRequestHandler):
             if not compare_digest(fields["csrf"][0].encode(), csrf_token(token).encode()):
                 self.send_error(403, "Invalid CSRF token")
                 return
-            if fields["action"][0] == "storage-deploy":
+            if fields["action"][0] == "placement":
+                placement_action(fields["pool"][0])
+            elif fields["action"][0] == "agent-deploy":
+                deploy_agent()
+            elif fields["action"][0] == "storage-deploy":
                 deploy_storage()
             elif fields["action"][0].startswith("task-"):
                 task_action(fields["action"][0], fields["schedule"][0])
@@ -344,11 +351,13 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             self.send_error(400, "Invalid request path")
             return
-        if route.path not in {"/", "/logs", "/history", "/tasks", "/tasklogs", "/storage"}:
+        if route.path not in {"/", "/logs", "/history", "/tasks", "/tasklogs", "/storage", "/nodes"}:
             self.send_error(404)
             return
         try:
-            if route.path == "/storage":
+            if route.path == "/nodes":
+                body = page(history=nodes_html(read, csrf_token(token))).encode()
+            elif route.path == "/storage":
                 body = page(history=storage_html(read, csrf_token(token))).encode()
             elif route.path == "/tasks":
                 body = page(history=tasks_html(read, csrf_token(token))).encode()

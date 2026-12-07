@@ -7,3 +7,4 @@ resources:
   - service.yaml
   - viewer.yaml
   - operator.yaml
+  - node-read.yaml
