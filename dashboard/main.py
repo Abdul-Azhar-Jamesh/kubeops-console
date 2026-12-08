@@ -258,9 +258,12 @@ body{{font:16px system-ui;margin:3rem auto;padding:0 1rem;max-width:1000px;backg
 main{{background:white;padding:2rem;border:1px solid #dce2ec;border-radius:12px;overflow-x:auto}}
 table{{border-collapse:collapse;width:100%}}th,td{{padding:.7rem;text-align:left;border-bottom:1px solid #dce2ec}}
 a{{color:#1753ad}}p{{line-height:1.6}}pre{{white-space:pre-wrap;overflow-wrap:anywhere}}
+nav{{display:flex;flex-wrap:wrap;gap:1rem;margin:1rem 0}}button,input,select{{font:inherit;padding:.45rem;margin:.25rem}}
+:focus-visible{{outline:3px solid #1753ad;outline-offset:3px}}form{{margin:1rem 0}}th{{background:#eef2f8}}
+@media(max-width:600px){{body{{margin:1rem auto}}main{{padding:1rem}}}}
 </style></head><body><main><h1>KubeOps Console</h1>
-<p>Read-only · kind-kubeops / kubeops-demo / kubeops-utility</p>
-<p><a href="/">Refresh workload</a> | <a href="/history">Release history</a> | <a href="/tasks">Tasks</a> | <a href="/storage">Storage</a> | <a href="/nodes">Nodes</a></p>{content}
+<p>Local operator console · kind-kubeops / kubeops-demo / kubeops-utility</p>
+<nav aria-label="Console pages"><a href="/">Refresh workload</a><a href="/history">Release history</a><a href="/tasks">Tasks</a><a href="/storage">Storage</a><a href="/nodes">Nodes</a></nav>{content}
 <p>This is a point-in-time snapshot. Refresh to see changes.</p></main></body></html>"""
 
 
@@ -268,10 +271,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.connection.settimeout(5)
         try:
+            if self.headers.get("Transfer-Encoding") is not None or len(self.headers.get_all("Content-Length") or []) != 1:
+                raise ValueError("Ambiguous request framing")
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 4096:
                 raise ValueError("Invalid body size")
             raw_body = self.rfile.read(length)
+            if len(raw_body) != length:
+                raise ValueError("Incomplete body")
         except (ValueError, OSError):
             self.send_error(400, "Invalid or incomplete request body")
             return

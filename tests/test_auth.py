@@ -13,8 +13,8 @@ TOKEN = "test-operator-token-0123456789abcdef"
 
 class AuthTests(unittest.TestCase):
     def test_startup_requires_explicit_strong_configuration(self):
-        for value in ("", "change-me", "short", " " + TOKEN):
-            with self.subTest(value=value), patch.dict("os.environ", {"KUBEOPS_OPERATOR_TOKEN": value}), self.assertRaises(ValueError):
+        for value in ("", "change-me", "short", " " + TOKEN, TOKEN + "\x00", TOKEN + "\tinside", TOKEN + "\ninside"):
+            with self.subTest(value=value), patch("dashboard.auth.os.environ", {"KUBEOPS_OPERATOR_TOKEN": value}), self.assertRaises(ValueError):
                 load_token()
         with patch.dict("os.environ", {"KUBEOPS_OPERATOR_TOKEN": TOKEN}):
             self.assertEqual(load_token(), TOKEN)

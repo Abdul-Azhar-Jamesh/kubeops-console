@@ -8,7 +8,7 @@ from hmac import compare_digest
 
 def load_token():
     token = os.environ.get("KUBEOPS_OPERATOR_TOKEN", "")
-    if len(token) < 32 or not token.isascii() or token.strip() != token:
+    if len(token) < 32 or not token.isascii() or not token.isprintable() or token.strip() != token:
         raise ValueError("Set KUBEOPS_OPERATOR_TOKEN to a random ASCII token of at least 32 characters.")
     return token
 

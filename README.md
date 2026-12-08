@@ -201,6 +201,12 @@ The provided multi-node kind profile has one control-plane and two workers, labe
 
 Reapply the base manifests for read-only cluster-wide node listing and namespace DaemonSet permissions. Deploy agents from Nodes: the fixed non-root workload runs only on labeled worker pools, tolerates the batch taint, uses no host mounts/tokens/privileges, and reports its own Downward API identity. It is not a host monitoring agent. Repeated create returns a conflict. CI verifies batch placement, two ready agents, and placement reset.
 
+## Part 19: HTTP regression checks and security review
+
+Day 9 adds an HTTP journey from Basic authentication and CSRF form extraction to a successful action redirect, plus negative tests for duplicate fields, unexpected fields, foreign origins, invalid credentials and content types. Request framing now rejects Transfer-Encoding, duplicate Content-Length and incomplete bodies. Token configuration rejects control characters. These HTTP tests mock cluster operations; the existing CI workflow separately exercises real Kubernetes actions on disposable kind nodes.
+
+Navigation now has a semantic label, wrapping links, keyboard focus indicators, consistent form controls and smaller-screen spacing. The page header describes the operator console accurately. See [SECURITY.md](SECURITY.md) for the reviewed trust boundary and remaining limitations. No interactive browser accessibility audit was performed.
+
 ## Next stage
 
-Day 9: end-to-end tests, security review, and UI cleanup.
+Day 10: final review, documentation, demo instructions and release.
