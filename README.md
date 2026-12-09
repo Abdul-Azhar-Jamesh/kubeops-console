@@ -1,6 +1,63 @@
 # KubeOps Console
 
-A Kubernetes operations dashboard project, being developed in small working stages.
+A localhost Kubernetes operations console built with Python's standard library and kubectl. Inspect a dedicated kind cluster, deploy and scale a fixed workload, update approved images, restore retained releases, run health-check tasks, and explore persistent storage and node placement.
+
+The 10-day completion plan is complete. This is a local single-operator demonstration; see [security scope](SECURITY.md), the [demo walkthrough](docs/DEMO.md), and [v0.1.0 release notes](docs/RELEASE.md).
+
+## Current features
+
+| Page | What it does |
+| --- | --- |
+| Workload | Readiness, rollout conditions, bounded logs, related events, resource budgets, Service and EndpointSlice inspection; fixed deployment, scaling from 1-3 replicas, approved image/message updates |
+| Release history | Inspect retained ReplicaSet revisions and restore the approved image/message with concurrency checks |
+| Tasks | Run a fixed internal health-check Job; create, suspend or resume a preset UTC CronJob |
+| Storage | Create the fixed StatefulSet and inspect its persistent volume claim |
+| Nodes | Inspect node pools and taints, select placement presets, and deploy unprivileged identity agents |
+
+## Start the complete project
+
+Prerequisites: Python 3.12+, Docker Desktop running Linux containers, kind 0.33.0, and kubectl compatible with the configured Kubernetes 1.36 cluster. The host kubeconfig must permit impersonation. Run from the repository root. Three kind nodes need available Docker memory and disk space.
+
+For a **new, dedicated cluster**:
+
+```powershell
+kind create cluster --name kubeops --config k8s/kind-multinode.yaml --wait 3m
+docker build -t kubeops-utility:v1 workloads/utility
+docker build --build-arg APP_VERSION=v2 -t kubeops-utility:v2 workloads/utility
+kind load docker-image kubeops-utility:v1 kubeops-utility:v2 --name kubeops
+kubectl --context kind-kubeops apply -k k8s
+kubectl --context kind-kubeops -n kubeops-demo rollout status deployment/kubeops-utility --timeout=90s
+$env:KUBEOPS_OPERATOR_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(32))"
+python -m dashboard.main
+```
+
+Check each command succeeds before continuing. Open http://127.0.0.1:8000/, use username `operator`, and enter the generated token as the password. To view it locally, use `$env:KUBEOPS_OPERATOR_TOKEN` in the same PowerShell session before starting the server. Keep the token outside Git and URLs. Stop with Ctrl+C. A restart with a newly generated token revokes the old token.
+
+For an existing kubeops cluster, skip cluster creation; verify its context and node pools first. Reapplying the base manifests resets the utility image/message/replica settings. It does not create the optional storage, tasks or agents: use their pages. Never delete an existing cluster merely to refresh the setup; this can destroy persistent data.
+
+## Validation and troubleshooting
+
+```powershell
+python -m unittest discover -s tests -v
+kubectl kustomize k8s
+```
+
+The 57 tests include real local HTTP requests with mocked cluster operations. GitHub Actions separately builds/runs the container and exercises deployment, scaling, releases, rollback, tasks, persistent data through Pod replacement, and placement/agents on a disposable three-node kind cluster. [View CI runs](https://github.com/Abdul-Azhar-Jamesh/kubeops-console/actions).
+
+| Symptom | Check |
+| --- | --- |
+| Startup rejects the token | Set a random printable ASCII token of at least 32 characters in the same shell |
+| 401 or browser login repeats | Use `operator` and the current token; old browser credentials may be cached |
+| 403 on an action | Open the exact localhost URL directly; submit the current page's form |
+| 503 workload page | Check Docker, `kind get clusters`, `kubectl --context kind-kubeops get nodes`, and reapply RBAC if needed |
+| Action returns 409 | Inspect rollout/events; a resource may already exist or a concurrent edit may require refreshing |
+| ImagePullBackOff | Build and load both approved images into this kind cluster |
+| Pending after choosing a pool | Verify pool labels, batch taint/toleration and available resources on Nodes |
+| Storage claim stays Pending | Inspect `kubectl --context kind-kubeops get storageclass` and claim events; dynamic provisioning is required |
+
+## Development history
+
+The numbered parts below describe what each increment introduced. Early descriptions of read-only behavior and permissions apply to that stage; the current console also has the bounded operator actions listed above.
 
 ## Part 1: HTTP workload service
 
@@ -207,6 +264,6 @@ Day 9 adds an HTTP journey from Basic authentication and CSRF form extraction to
 
 Navigation now has a semantic label, wrapping links, keyboard focus indicators, consistent form controls and smaller-screen spacing. The page header describes the operator console accurately. See [SECURITY.md](SECURITY.md) for the reviewed trust boundary and remaining limitations. No interactive browser accessibility audit was performed.
 
-## Next stage
+## Part 20: completion and v0.1.0
 
-Day 10: final review, documentation, demo instructions and release.
+Day 10 completes the agreed plan with a current setup guide, feature summary, troubleshooting, a reproducible demo walkthrough and release notes. The separate original implementation remains outside this publishing history. Future work is optional; the delivered scope and remaining limits are recorded in [the release notes](docs/RELEASE.md).
