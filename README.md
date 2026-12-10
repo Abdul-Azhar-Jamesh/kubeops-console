@@ -2,7 +2,6 @@
 
 A localhost Kubernetes operations console built with Python's standard library and kubectl. Inspect a dedicated kind cluster, deploy and scale a fixed workload, update approved images, restore retained releases, run health-check tasks, and explore persistent storage and node placement.
 
-The 10-day completion plan is complete. This is a local single-operator demonstration; see [security scope](SECURITY.md), the [demo walkthrough](docs/DEMO.md), and [v0.1.0 release notes](docs/RELEASE.md).
 
 ## Current features
 
