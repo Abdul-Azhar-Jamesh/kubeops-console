@@ -260,10 +260,10 @@ Reapply the base manifests for read-only cluster-wide node listing and namespace
 
 ## Part 19: HTTP regression checks and security review
 
-Day 9 adds an HTTP journey from Basic authentication and CSRF form extraction to a successful action redirect, plus negative tests for duplicate fields, unexpected fields, foreign origins, invalid credentials and content types. Request framing now rejects Transfer-Encoding, duplicate Content-Length and incomplete bodies. Token configuration rejects control characters. These HTTP tests mock cluster operations; the existing CI workflow separately exercises real Kubernetes actions on disposable kind nodes.
+add an HTTP journey from Basic authentication and CSRF form extraction to a successful action redirect, plus negative tests for duplicate fields, unexpected fields, foreign origins, invalid credentials and content types. Request framing now rejects Transfer-Encoding, duplicate Content-Length and incomplete bodies. Token configuration rejects control characters. These HTTP tests mock cluster operations; the existing CI workflow separately exercises real Kubernetes actions on disposable kind nodes.
 
 Navigation now has a semantic label, wrapping links, keyboard focus indicators, consistent form controls and smaller-screen spacing. The page header describes the operator console accurately. See [SECURITY.md](SECURITY.md) for the reviewed trust boundary and remaining limitations. No interactive browser accessibility audit was performed.
 
 ## Part 20: completion and v0.1.0
 
-Day 10 completes the agreed plan with a current setup guide, feature summary, troubleshooting, a reproducible demo walkthrough and release notes. The separate original implementation remains outside this publishing history. Future work is optional; the delivered scope and remaining limits are recorded in [the release notes](docs/RELEASE.md).
+complete the agreed plan with a current setup guide, feature summary, troubleshooting, a reproducible demo walkthrough and release notes. The separate original implementation remains outside this publishing history. Future work is optional; the delivered scope and remaining limits are recorded in [the release notes](docs/RELEASE.md).
